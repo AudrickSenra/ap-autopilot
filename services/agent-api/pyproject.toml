@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ap-agent-api"
+version = "0.1.0"
+description = "AP Autopilot Agent API: deterministic Accounts Payable controls around a tool-using AI agent."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "AP Autopilot Contributors" }]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.5",
+    "sqlalchemy>=2.0",
+    "pypdf>=5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx2>=2.18",
+    "pytest>=8.3",
+    "pytest-cov>=5.0",
+    "reportlab>=4.2",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+ap-agent-api = "ap_agent_api.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

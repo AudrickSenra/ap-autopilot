@@ -4,7 +4,7 @@
 
 AP Autopilot receives invoice PDFs, extracts structured data with a tool-using AI agent, validates every figure with deterministic financial rules, routes exceptions to a human reviewer, and posts approved bills to an ERP with full auditability.
 
-> **Project status:** Stage 1 of 8 complete — repository foundation and the ERP Simulator (Node.js) are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
+> **Project status:** Stage 2 of 8 complete — repository foundation, ERP Simulator (Node.js) and Agent API foundation (Python/FastAPI) are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
 
 ---
 
@@ -118,11 +118,11 @@ For the full design, including data model, decision matrix, failure handling and
 | Layer | Technology | Role | Status |
 |---|---|---|---|
 | Orchestration | **n8n** (Docker) | Intake and decision webhooks, routing, retries, error workflow, ERP and notification calls | Planned (Stage 6) |
-| Core API | **Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, SQLite** (Postgres-ready), `pypdf`, `httpx`, `openai` SDK | PDF extraction, AI agent, validators, policy engine, audit log, metrics, REST API | Planned (Stages 2-5) |
+| Core API | **Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, SQLite** (Postgres-ready), `pypdf` | PDF extraction, policy engine, audit log, REST API foundation | **Implemented foundation (Stage 2)** |
 | AI | Deterministic `mock` provider + OpenAI-compatible provider (Ollama, OpenAI, OpenRouter, Groq, ...) | Structured extraction and bounded tool calling | Planned (Stage 4) |
 | Enterprise simulator | **Node.js 26 (ESM), Express 5, Zod 4, Pino 10** | Simulated ERP: vendors, purchase orders, bills, notification outbox | **Implemented (Stage 1)** |
 | Review console | **React, Vite, React Router** | Dashboard, review queue, invoice detail with PDF preview, corrections, metrics | Planned (Stage 7) |
-| Testing | **Vitest 5, Supertest 7, @vitest/coverage-v8**, pytest, Playwright | Unit, API, component and end-to-end tests | ERP Simulator tests implemented |
+| Testing | **Vitest 5, Supertest 7, @vitest/coverage-v8**, pytest, Playwright | Unit, API, component and end-to-end tests | ERP Simulator + Agent API tests implemented |
 | Quality | ESLint 10, Ruff, GitHub Actions | Static analysis and CI | ESLint implemented |
 | Infrastructure | Docker Compose, Mermaid | One-command local stack and versioned diagrams | Planned (Stage 6+) |
 
@@ -142,17 +142,26 @@ For the full design, including data model, decision matrix, failure handling and
 - Seeded deterministic demo data (5 fictional vendors, 5 POs, 1 existing bill) and a gated reset endpoint for demos/tests.
 - 60 automated tests, 93.75% statement coverage, ESLint clean.
 
-### Planned (Stages 2-8)
+### Implemented in Stage 2 — Agent API Foundation + Synthetic Invoice Dataset
 
-- Synthetic PDF invoice generator and committed demo dataset (8 invoice scenarios).
-- PDF ingestion, structured extraction and the AP Agent with vendor/PO/bill lookup tools.
-- Deterministic policy engine: money in integer cents, arithmetic validation, duplicate detection, PO tolerance, confidence thresholds, approval limits.
-- Prompt-injection guardrail with a dedicated malicious invoice fixture.
-- Complete Agent API: processing, review decisions with corrections, posting callbacks, metrics, audit timeline.
-- n8n workflows for intake, human decisions and error handling, plus Docker Compose for the full stack.
-- React review console with KPI dashboard, invoice queue, document preview, validation evidence and audit timeline.
-- Real end-to-end tests through the n8n webhook using Docker Compose.
-- GitHub Actions CI, screenshots, demo script and recruiter presentation assets.
+- Python package `ap_agent_api` (FastAPI, Pydantic v2, SQLAlchemy 2, pypdf) with `pyproject.toml`, dev tooling (ruff, pytest, pytest-cov)
+- Strict settings (`pydantic-settings`) with required tokens, strict port, validated enums; `SecretStr` for secrets
+- SQLAlchemy models: `invoices` (lifecycle, extracted fields, AI evidence, policy results, ERP posting) and append-only `audit_events`; SQLite by default, Postgres-compatible schema
+- PDF validation and text extraction: magic header, 10 MB size limit, encryption detection, stable error codes (`INVALID_PDF`, `FILE_TOO_LARGE`, `ENCRYPTED_PDF`, `NO_TEXT_LAYER`)
+- Health probe `GET /healthz` reporting service status, environment and database connectivity
+- Standardized error envelope and structured JSON access logs with request IDs; no bodies or secrets logged
+- Synthetic invoice dataset: 8 deterministic PDFs + `manifest.json` (clean auto-approve, arithmetic error, duplicate, unknown vendor, PO mismatch, high value, missing PO, prompt injection)
+- 29 automated pytest tests, 86% statement coverage, ruff clean
+
+### Planned (Stages 3-8)
+
+- Deterministic policy engine: money in integer cents, arithmetic validation, duplicate detection, PO tolerance, confidence thresholds, approval limits
+- AP Agent with tool-using LLM (mock + OpenAI-compatible providers), vendor/PO/bill lookup tools, prompt-injection guardrail
+- Complete Agent API: processing, review decisions with corrections, posting callbacks, metrics, audit trail
+- n8n workflows for intake, human decisions and error handling, plus Docker Compose for the full stack
+- React review console with KPI dashboard, invoice queue, document preview, validation evidence and audit timeline
+- Real end-to-end tests through the n8n webhook using Docker Compose
+- GitHub Actions CI, screenshots, demo script and recruiter presentation assets
 
 ## Repository Structure
 
@@ -171,7 +180,7 @@ ap-autopilot/
 ├── services/
 │   ├── erp-sim/                   # Node.js/Express ERP simulator (Stage 1 - implemented)
 │   │   ├── src/  test/  README.md  Dockerfile  package.json
-│   └── agent-api/                 # Python/FastAPI AP Agent API (Stages 2-5)
+│   └── agent-api/                 # Python/FastAPI AP Agent API (Stage 2 - implemented foundation)
 ├── apps/
 │   └── review-console/            # React/Vite human review console (Stage 7)
 ├── scripts/                       # Invoice generator, E2E runner, screenshot capture (Stages 2-8)
@@ -305,13 +314,19 @@ npm run test:coverage # V8 coverage report (text + HTML in coverage/)
 
 | Check | Result |
 |---|---|
-| ESLint | Passed, 0 errors / 0 warnings |
-| Test files | 8 passed (60 tests) |
-| Statements | 93.75% (330/352) |
-| Branches | 85.71% (180/210) |
-| Functions | 98.91% (91/92) |
-| Lines | 94.49% (309/327) |
-| npm audit | 0 vulnerabilities |
+| ERP Simulator — ESLint | Passed, 0 errors / 0 warnings |
+| ERP Simulator — Tests | 8 files passed (60 tests) |
+| ERP Simulator — Statements | 93.75% (330/352) |
+| ERP Simulator — Branches | 85.71% (180/210) |
+| ERP Simulator — Functions | 98.91% (91/92) |
+| ERP Simulator — Lines | 94.49% (309/327) |
+| ERP Simulator — npm audit | 0 vulnerabilities |
+| Agent API — ruff | Passed, 0 errors |
+| Agent API — Tests | 4 files passed (29 tests) |
+| Agent API — Statements | 86% (394/458) |
+| Agent API — pytest cache | None required; fully offline |
+
+Coverage for the Agent API includes config validation, PDF extraction of all 8 synthetic fixtures, health probe, error envelope, request IDs, database models and audit events.
 
 Coverage includes config parsing, health checks, request IDs, authentication, vendors, purchase orders, bills (including idempotency and every business rule), notifications and admin reset.
 
@@ -339,7 +354,7 @@ Screenshots are not mocked or AI-generated; they will be captured from the runni
 | Stage | Scope | Status |
 |---|---|---|
 | **1** | Environment setup, repository foundation, ERP Simulator (Node.js), docs | **Completed** |
-| **2** | Synthetic PDF invoice dataset + Agent API foundation (FastAPI, config, logging, DB, PDF text extraction) | Pending |
+| **2** | Synthetic PDF invoice dataset + Agent API foundation (FastAPI, config, logging, DB, PDF text extraction) | **Completed** |
 | **3** | Deterministic domain core: schemas, money, validators, duplicates, policy engine | Pending |
 | **4** | AI layer and AP Agent: mock + OpenAI-compatible providers, tool calling, guardrails | Pending |
 | **5** | Agent API endpoints, decisions, posting callbacks, metrics, audit trail | Pending |

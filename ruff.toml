@@ -1,0 +1,10 @@
+target-version = "py312"
+line-length = 110
+extend-exclude = [".venv", "data", "demo/invoices", "**/node_modules"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
+ignore = [
+    # Allow long URLs and strings in docs/tests when they cannot be wrapped cleanly.
+    "E501",
+]
