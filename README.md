@@ -4,7 +4,7 @@
 
 AP Autopilot receives invoice PDFs, extracts structured data with a tool-using AI agent, validates every figure with deterministic financial rules, routes exceptions to a human reviewer, and posts approved bills to an ERP with full auditability.
 
-> **Project status:** Stage 4 of 8 complete — repository foundation, ERP Simulator (Node.js), Agent API foundation (Python/FastAPI), deterministic policy engine and AI layer / AP Agent are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
+> **Project status:** Stage 5 of 8 complete — repository foundation, ERP Simulator (Node.js), Agent API foundation (Python/FastAPI), deterministic policy engine, AI layer / AP Agent and complete Agent API endpoints are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
 
 ---
 
@@ -177,7 +177,25 @@ For the full design, including data model, decision matrix, failure handling and
 - Prompt-injection guardrails: untrusted-document framing, no write tools, advisory-only
   `recommended_action`, deterministic policy has final authority
 
-### Planned (Stages 5-8)
+### Implemented in Stage 5 — Agent API Endpoints (Intake, Decisions, Callbacks)
+
+- `POST /api/v1/invoices/process` — intake: multipart PDF, validation, text
+  extraction, AP agent tool-calling loop, deterministic policy, persistence,
+  returns status + posting package
+- `GET /api/v1/invoices` — list invoices with status filter and pagination
+- `GET /api/v1/invoices/{id}` — full invoice detail with audit timeline
+- `POST /api/v1/invoices/{id}/decision` — human review decision (approve/reject)
+  with state machine guards and idempotency
+- `POST /api/v1/invoices/{id}/posting-result` — n8n callback for ERP posting
+  result (POSTED/FAILED)
+- `GET /api/v1/invoices/{id}/posting-package` — ERP-ready bill package
+- `GET /api/v1/metrics/summary` — operational metrics (STP rate, exception
+  reasons, average latency)
+- Service token (n8n) and console token authentication on all endpoints
+- 76 automated pytest tests across Agent API (config, pdf, db, main, policy,
+  agent, processing), 79% statement coverage, ruff clean
+
+### Planned (Stages 6-8)
 - Complete Agent API: processing, review decisions with corrections, posting callbacks, metrics, audit trail
 - n8n workflows for intake, human decisions and error handling, plus Docker Compose for the full stack
 - React review console with KPI dashboard, invoice queue, document preview, validation evidence and audit timeline
@@ -343,11 +361,11 @@ npm run test:coverage # V8 coverage report (text + HTML in coverage/)
 | ERP Simulator — Lines | 94.49% (309/327) |
 | ERP Simulator — npm audit | 0 vulnerabilities |
 | Agent API — ruff | Passed, 0 errors |
-| Agent API — Tests | 6 files passed (60 tests) |
-| Agent API — Statements | 83% (645/781) |
+| Agent API — Tests | 7 files passed (76 tests) |
+| Agent API — Statements | 79% (1077/1359) |
 | Agent API — pytest cache | None required; fully offline |
 
-Coverage for the Agent API includes config validation, PDF extraction of all 8 synthetic fixtures, health probe, error envelope, request IDs, database models, audit events, the full policy decision matrix and the AP Agent tool-calling loop.
+Coverage for the Agent API includes config validation, PDF extraction of all 8 synthetic fixtures, health probe, error envelope, request IDs, database models, audit events, the full policy decision matrix, the AP Agent tool-calling loop, intake processing, review decisions, posting callbacks and metrics.
 
 Coverage includes config parsing, health checks, request IDs, authentication, vendors, purchase orders, bills (including idempotency and every business rule), notifications and admin reset.
 
@@ -378,6 +396,7 @@ Screenshots are not mocked or AI-generated; they will be captured from the runni
 | **2** | Synthetic PDF invoice dataset + Agent API foundation (FastAPI, config, logging, DB, PDF text extraction) | **Completed** |
 | **3** | Deterministic domain core: schemas, money, validators, duplicates, policy engine | **Completed** |
 | **4** | AI layer and AP Agent: mock + OpenAI-compatible providers, tool calling, guardrails | **Completed** |
+| **5** | Agent API endpoints: intake processing, review decisions, posting callbacks, metrics | **Completed** |
 | **5** | Agent API endpoints, decisions, posting callbacks, metrics, audit trail | Pending |
 | **6** | n8n workflows + Docker Compose + real end-to-end tests | Pending |
 | **7** | React Review Console + Playwright tests + screenshots | Pending |
