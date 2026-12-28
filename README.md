@@ -4,7 +4,7 @@
 
 AP Autopilot receives invoice PDFs, extracts structured data with a tool-using AI agent, validates every figure with deterministic financial rules, routes exceptions to a human reviewer, and posts approved bills to an ERP with full auditability.
 
-> **Project status:** Stage 2 of 8 complete — repository foundation, ERP Simulator (Node.js) and Agent API foundation (Python/FastAPI) are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
+> **Project status:** Stage 3 of 8 complete — repository foundation, ERP Simulator (Node.js), Agent API foundation (Python/FastAPI) and deterministic policy engine are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
 
 ---
 
@@ -153,9 +153,20 @@ For the full design, including data model, decision matrix, failure handling and
 - Synthetic invoice dataset: 8 deterministic PDFs + `manifest.json` (clean auto-approve, arithmetic error, duplicate, unknown vendor, PO mismatch, high value, missing PO, prompt injection)
 - 29 automated pytest tests, 86% statement coverage, ruff clean
 
-### Planned (Stages 3-8)
+### Implemented in Stage 3 — Deterministic Policy Engine
 
-- Deterministic policy engine: money in integer cents, arithmetic validation, duplicate detection, PO tolerance, confidence thresholds, approval limits
+- `ap_agent_api.policy` module: money integrity validation (line amount = quantity × unit_price, subtotal = Σ lines, total = subtotal + tax) in integer cents
+- Full decision matrix: `AUTO_APPROVED`, `NEEDS_REVIEW`, `REJECTED`, `FAILED` with machine-readable `review_reasons`
+- Vendor checks: not found, inactive, missing
+- PO checks: not found, missing, not open, currency mismatch, remaining balance exceeded
+- Duplicate invoice detection → `REJECTED` (no bill posted)
+- Pipeline failures → `FAILED` (unreadable document, LLM unavailable, processing error)
+- Prompt injection → always `NEEDS_REVIEW`, never `AUTO_APPROVED`
+- Auto-approval limits: confidence ≥ 0.85, total ≤ $5,000.00 (500000 cents)
+- 25 automated pytest tests covering the full decision matrix (54 total across Agent API)
+- 88% statement coverage across Agent API, ruff clean
+
+### Planned (Stages 4-8)
 - AP Agent with tool-using LLM (mock + OpenAI-compatible providers), vendor/PO/bill lookup tools, prompt-injection guardrail
 - Complete Agent API: processing, review decisions with corrections, posting callbacks, metrics, audit trail
 - n8n workflows for intake, human decisions and error handling, plus Docker Compose for the full stack
@@ -322,11 +333,11 @@ npm run test:coverage # V8 coverage report (text + HTML in coverage/)
 | ERP Simulator — Lines | 94.49% (309/327) |
 | ERP Simulator — npm audit | 0 vulnerabilities |
 | Agent API — ruff | Passed, 0 errors |
-| Agent API — Tests | 4 files passed (29 tests) |
-| Agent API — Statements | 86% (394/458) |
+| Agent API — Tests | 5 files passed (54 tests) |
+| Agent API — Statements | 88% (497/568) |
 | Agent API — pytest cache | None required; fully offline |
 
-Coverage for the Agent API includes config validation, PDF extraction of all 8 synthetic fixtures, health probe, error envelope, request IDs, database models and audit events.
+Coverage for the Agent API includes config validation, PDF extraction of all 8 synthetic fixtures, health probe, error envelope, request IDs, database models, audit events and the full policy decision matrix.
 
 Coverage includes config parsing, health checks, request IDs, authentication, vendors, purchase orders, bills (including idempotency and every business rule), notifications and admin reset.
 
@@ -355,7 +366,7 @@ Screenshots are not mocked or AI-generated; they will be captured from the runni
 |---|---|---|
 | **1** | Environment setup, repository foundation, ERP Simulator (Node.js), docs | **Completed** |
 | **2** | Synthetic PDF invoice dataset + Agent API foundation (FastAPI, config, logging, DB, PDF text extraction) | **Completed** |
-| **3** | Deterministic domain core: schemas, money, validators, duplicates, policy engine | Pending |
+| **3** | Deterministic domain core: schemas, money, validators, duplicates, policy engine | **Completed** |
 | **4** | AI layer and AP Agent: mock + OpenAI-compatible providers, tool calling, guardrails | Pending |
 | **5** | Agent API endpoints, decisions, posting callbacks, metrics, audit trail | Pending |
 | **6** | n8n workflows + Docker Compose + real end-to-end tests | Pending |
