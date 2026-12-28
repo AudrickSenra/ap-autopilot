@@ -1,0 +1,31 @@
+{
+  "name": "ap-autopilot-erp-sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Simulated ERP system for AP Autopilot: vendors, purchase orders, bills and a notification outbox.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
+  }
+}

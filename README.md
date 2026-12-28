@@ -1,0 +1,389 @@
+# AP Autopilot
+
+**Agentic Accounts Payable automation with n8n, Python, JavaScript and a human-in-the-loop review console.**
+
+AP Autopilot receives invoice PDFs, extracts structured data with a tool-using AI agent, validates every figure with deterministic financial rules, routes exceptions to a human reviewer, and posts approved bills to an ERP with full auditability.
+
+> **Project status:** Stage 1 of 8 complete — repository foundation and the ERP Simulator (Node.js) are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
+
+---
+
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [Business Problem](#business-problem)
+- [Solution Architecture](#solution-architecture)
+- [Technologies Used](#technologies-used)
+- [Features](#features)
+- [Repository Structure](#repository-structure)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [Testing](#testing)
+- [Screenshots](#screenshots)
+- [Roadmap](#roadmap)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Future Improvements](#future-improvements)
+- [Disclaimer](#disclaimer)
+- [License](#license)
+
+---
+
+## Project Overview
+
+Accounts Payable (AP) teams still spend a large share of their time re-keying invoice data into ERP systems, checking purchase orders, chasing approvals and investigating duplicates. AP Autopilot is a portfolio-grade reference implementation of an **AI automation workflow** that automates the happy path end to end while keeping finance teams in control of exceptions.
+
+The system is built around three principles:
+
+1. **AI proposes, deterministic rules decide.** The LLM extracts data and investigates with tools, but a Python policy engine independently validates arithmetic, vendor and PO matching, duplicates, confidence and approval limits before anything is posted.
+2. **Human-in-the-loop by exception.** Clean invoices are posted automatically. Low-confidence extractions, mismatches and high-value invoices go to a review console with evidence and one-click approve/reject/correct actions.
+3. **Auditable and provider-agnostic.** Every decision is recorded as an audit event, and the AI layer runs with either a deterministic offline `mock` provider or any OpenAI-compatible model (local Ollama or a hosted API).
+
+The repository is developed in eight small, tested stages. All demo vendors, invoices, purchase orders and emails are fictional.
+
+## Business Problem
+
+A typical AP workflow looks like this:
+
+- Invoices arrive as PDF attachments by email or through vendor portals, in inconsistent layouts.
+- Clerks manually key header and line-item data into the ERP.
+- Someone checks whether the vendor exists, whether the PO is valid, whether the amount is within tolerance and whether the invoice was already submitted.
+- Exceptions and high-value bills wait for a manager's approval, often over email.
+- When something goes wrong, there is little evidence of who checked what.
+
+The consequences are slow cycle times, duplicate payments, data-entry errors and a weak audit trail. Traditional RPA bots automate clicks without understanding documents; naive LLM wrappers extract data without financial controls. AP Autopilot combines both sides: AI for extraction and investigation, deterministic software for control and compliance.
+
+**What the finished system demonstrates on the synthetic demo dataset:**
+
+- Straight-through processing for clean, matched invoices.
+- Exception routing for math errors, unknown vendors, PO mismatches, missing POs, high-value invoices and prompt-injection attempts.
+- Rejection of duplicate invoices without creating a bill.
+- Idempotent posting: webhook retries and human double-clicks never create duplicate ERP bills.
+- Measurable metrics: automation rate, exceptions by reason, processing latency and audit completeness.
+
+## Solution Architecture
+
+```mermaid
+flowchart LR
+    V["Vendor / Demo Client"] -->|"PDF + intake token"| W1["n8n · Workflow 01<br/>Invoice Intake"]
+
+    subgraph CORE["AP Agent API · Python / FastAPI (Stages 2-5)"]
+        API["REST API<br/>auth · idempotency"]
+        PDF["PDF Text Extraction"]
+        AGENT["AP Agent<br/>bounded tool-calling loop"]
+        POLICY["Policy Engine · deterministic<br/>math · duplicates · vendor · PO · limits"]
+        DB[("SQLite / Postgres<br/>invoices · audit_events")]
+        API --> PDF --> AGENT --> POLICY --> DB
+    end
+
+    W1 -->|"multipart + service token"| API
+    API -->|"status + posting package"| W1
+
+    AGENT -->|"tool calls: vendors, POs, bills"| ERP["ERP Simulator · Node.js/Express<br/>vendors · POs · bills · outbox"]
+    ERP -->|"lookup results"| AGENT
+
+    AGENT -->|"prompts + tool schemas"| LLM["LLM Provider<br/>Ollama · OpenAI-compatible · mock"]
+    LLM -->|"structured output + tool calls"| AGENT
+
+    W1 -->|"AUTO_APPROVED: POST /bills"| ERP
+    W1 -->|"NEEDS_REVIEW / REJECTED: notify"| ERP
+    W1 -->|"POST posting-result"| API
+
+    UI["Review Console · React/Vite (Stage 7)"] -->|"approve / reject / corrections"| API
+    API -->|"queue · detail · metrics · audit"| UI
+
+    API -->|"decision webhook"| W2["n8n · Workflow 02<br/>Invoice Decision"]
+    W2 -->|"POST /bills (idempotent)"| ERP
+    W2 -->|"POST posting-result"| API
+
+    W3["n8n · Workflow 03<br/>Error Handler"] -.->|"failure alert"| ERP
+```
+
+**Key architecture decisions**
+
+| Decision | Rationale |
+|---|---|
+| n8n orchestrates, Python owns the domain | n8n is excellent for integration, branching, retries and visibility; financial rules need versioned, unit-tested code. |
+| Deterministic policy engine decides | LLM output is probabilistic and vulnerable to prompt injection. Arithmetic, duplicate checks, limits and posting authority stay in deterministic Python. |
+| Asynchronous human decisions | Instead of holding an n8n execution open with a `Wait` node (fragile across restarts), the decision is persisted by the API, which then triggers the n8n decision workflow. |
+| Idempotency everywhere | Service retries are normal in distributed systems. Webhook execution IDs and ERP `Idempotency-Key` headers prevent duplicate bills. |
+| Provider-agnostic AI layer | `mock` for offline, deterministic tests and CI; OpenAI-compatible provider for local Ollama or hosted models. No paid API is required. |
+| ERP Simulator instead of a real ERP | Portfolio demos must be safe and reproducible. The Node.js simulator exposes realistic vendor, PO, bill and notification APIs over HTTP so integrations are real, not mocked in-process. |
+
+For the full design, including data model, decision matrix, failure handling and trade-offs, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Technologies Used
+
+| Layer | Technology | Role | Status |
+|---|---|---|---|
+| Orchestration | **n8n** (Docker) | Intake and decision webhooks, routing, retries, error workflow, ERP and notification calls | Planned (Stage 6) |
+| Core API | **Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, SQLite** (Postgres-ready), `pypdf`, `httpx`, `openai` SDK | PDF extraction, AI agent, validators, policy engine, audit log, metrics, REST API | Planned (Stages 2-5) |
+| AI | Deterministic `mock` provider + OpenAI-compatible provider (Ollama, OpenAI, OpenRouter, Groq, ...) | Structured extraction and bounded tool calling | Planned (Stage 4) |
+| Enterprise simulator | **Node.js 26 (ESM), Express 5, Zod 4, Pino 10** | Simulated ERP: vendors, purchase orders, bills, notification outbox | **Implemented (Stage 1)** |
+| Review console | **React, Vite, React Router** | Dashboard, review queue, invoice detail with PDF preview, corrections, metrics | Planned (Stage 7) |
+| Testing | **Vitest 5, Supertest 7, @vitest/coverage-v8**, pytest, Playwright | Unit, API, component and end-to-end tests | ERP Simulator tests implemented |
+| Quality | ESLint 10, Ruff, GitHub Actions | Static analysis and CI | ESLint implemented |
+| Infrastructure | Docker Compose, Mermaid | One-command local stack and versioned diagrams | Planned (Stage 6+) |
+
+## Features
+
+### Implemented in Stage 1 — ERP Simulator
+
+- Vendor master API with filtering by name, tax ID and active status.
+- Purchase order API with line items and real-time `billed_cents` / `remaining_cents` balances.
+- Idempotent bill posting (`POST /api/bills` + `Idempotency-Key`) with a 201 on first write and 200 replay on retries.
+- Defense-in-depth validation: vendor existence and status, PO ownership, currency, duplicate invoices, PO balance, line and total arithmetic, due date.
+- Duplicate invoice detection and idempotency-key reuse detection with distinct error codes.
+- Notification outbox used by n8n later to record alerts and review requests.
+- API-key authentication with timing-safe comparison; health endpoint left public for container health checks.
+- Structured JSON logs with request IDs, status and latency; no request bodies or secrets are logged.
+- Consistent error envelope (`error.code`, `error.message`, optional `error.details`, `request_id`).
+- Seeded deterministic demo data (5 fictional vendors, 5 POs, 1 existing bill) and a gated reset endpoint for demos/tests.
+- 60 automated tests, 93.75% statement coverage, ESLint clean.
+
+### Planned (Stages 2-8)
+
+- Synthetic PDF invoice generator and committed demo dataset (8 invoice scenarios).
+- PDF ingestion, structured extraction and the AP Agent with vendor/PO/bill lookup tools.
+- Deterministic policy engine: money in integer cents, arithmetic validation, duplicate detection, PO tolerance, confidence thresholds, approval limits.
+- Prompt-injection guardrail with a dedicated malicious invoice fixture.
+- Complete Agent API: processing, review decisions with corrections, posting callbacks, metrics, audit timeline.
+- n8n workflows for intake, human decisions and error handling, plus Docker Compose for the full stack.
+- React review console with KPI dashboard, invoice queue, document preview, validation evidence and audit timeline.
+- Real end-to-end tests through the n8n webhook using Docker Compose.
+- GitHub Actions CI, screenshots, demo script and recruiter presentation assets.
+
+## Repository Structure
+
+```text
+ap-autopilot/
+├── README.md                      # This file (English)
+├── LICENSE                        # MIT
+├── .env.example                   # Environment template (no real secrets)
+├── .gitignore  .editorconfig
+├── docs/
+│   ├── ARCHITECTURE.md            # Design, data flow, decisions and trade-offs
+│   ├── SECURITY.md                # Security model and controls
+│   ├── diagrams/                  # Mermaid sources / exports (Stages 6-8)
+│   └── screenshots/               # Real screenshots captured from the running app (Stage 7-8)
+├── workflows/n8n/                 # n8n workflow exports (Stage 6)
+├── services/
+│   ├── erp-sim/                   # Node.js/Express ERP simulator (Stage 1 - implemented)
+│   │   ├── src/  test/  README.md  Dockerfile  package.json
+│   └── agent-api/                 # Python/FastAPI AP Agent API (Stages 2-5)
+├── apps/
+│   └── review-console/            # React/Vite human review console (Stage 7)
+├── scripts/                       # Invoice generator, E2E runner, screenshot capture (Stages 2-8)
+├── demo/invoices/                 # Synthetic PDF invoices and manifest (Stage 2)
+└── .github/workflows/             # GitHub Actions CI (Stage 8)
+```
+
+## Installation
+
+### Prerequisites
+
+| Tool | Version | Needed for |
+|---|---|---|
+| Node.js + npm | >= 20.12 (tested on 26.7) | ERP Simulator now; review console later |
+| Git | any recent version | Version control |
+| Python | 3.12 | Agent API (Stage 2+) |
+| Docker Desktop | recent version | Full stack / n8n (Stage 6+) |
+
+### 1. Get the code and create your local environment file
+
+```bash
+git clone <repository-url> ap-autopilot
+cd ap-autopilot
+cp .env.example .env
+```
+
+`.env` is ignored by Git. The placeholder values in `.env.example` are for local demos only; generate strong random values before running anything outside your machine.
+
+### 2. Run the ERP Simulator (available now)
+
+```bash
+cd services/erp-sim
+npm ci
+npm run dev
+```
+
+The service starts on `http://localhost:4000` and reads configuration from the repository-root `.env` (real environment variables take precedence over the file).
+
+Verify it is running:
+
+```bash
+curl http://localhost:4000/health
+```
+
+### Full stack (available from Stages 6-8)
+
+Docker Compose definitions and n8n workflow imports are added in Stage 6. This section will be updated with the complete one-command setup once the Agent API and workflows exist.
+
+## Configuration
+
+AP Autopilot reads all configuration from environment variables. See [`.env.example`](.env.example) for the complete, documented template (including variables used by upcoming stages).
+
+**Variables used by the ERP Simulator today:**
+
+| Variable | Default | Description |
+|---|---|---|
+| `ERP_SIM_PORT` | `4000` | HTTP port of the ERP Simulator. |
+| `ERP_API_KEY` | — (required) | Shared API key required in the `X-API-Key` header for all `/api/*` routes. Minimum 8 characters. |
+| `ALLOW_RESET` | `false` | Enables `POST /api/admin/reset`. Set to `true` only for local demos and tests. |
+| `LOG_LEVEL` | `info` | Pino log level (`trace`, `debug`, `info`, `warn`, `error`, `silent`). |
+| `APP_ENV` | `development` | Environment name included in startup logs. |
+
+Never commit your `.env` file. The repository only contains `.env.example` with obvious placeholders.
+
+## Usage
+
+### ERP Simulator API (Stage 1)
+
+All `/api/*` endpoints require the `X-API-Key` header. `GET /health` is public.
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/health` | Public | Liveness probe (service name, version, uptime, timestamp). |
+| `GET` | `/api/vendors` | API key | List vendors. Filters: `name`, `tax_id`, `active`. |
+| `GET` | `/api/vendors/:vendorId` | API key | Retrieve a vendor by ID (case-insensitive). |
+| `GET` | `/api/purchase-orders` | API key | List POs with computed balances. Filters: `vendor_id`, `status`. |
+| `GET` | `/api/purchase-orders/:poNumber` | API key | Retrieve a PO with line items and remaining balance. |
+| `GET` | `/api/bills` | API key | List posted bills. Filters: `vendor_id`, `invoice_number`. |
+| `GET` | `/api/bills/:billId` | API key | Retrieve a bill by ID. |
+| `POST` | `/api/bills` | API key + `Idempotency-Key` | Post a bill; validates vendor, PO, currency, duplicates, balances and arithmetic. |
+| `GET` | `/api/notifications` | API key | List outbox notifications, newest first. Filters: `limit` (1-200), `type`. |
+| `POST` | `/api/notifications` | API key | Record a notification (used by n8n for review requests and alerts). |
+| `POST` | `/api/admin/reset` | API key (+ `ALLOW_RESET=true`) | Restore seed data and clear idempotency records. |
+
+Quick tour (bash):
+
+```bash
+# Load the demo key from .env without hardcoding it in commands
+export ERP_API_KEY="$(grep '^ERP_API_KEY=' .env | cut -d= -f2-)"
+
+curl -s http://localhost:4000/health
+curl -s http://localhost:4000/api/vendors?active=true \
+  -H "X-API-Key: $ERP_API_KEY"
+curl -s http://localhost:4000/api/purchase-orders/PO-2026-1004 \
+  -H "X-API-Key: $ERP_API_KEY"
+```
+
+Posting a bill requires an `Idempotency-Key` header and a payload with integer cents. A complete request example is available in [services/erp-sim/README.md](services/erp-sim/README.md#post-apibills).
+
+Every error uses the same envelope:
+
+```json
+{
+  "error": {
+    "code": "DUPLICATE_BILL",
+    "message": "Invoice INV-SR-2044 from vendor V-1004 was already posted as bill BILL-2026-0001.",
+    "details": {
+      "existing_bill_id": "BILL-2026-0001",
+      "invoice_number": "INV-SR-2044",
+      "vendor_id": "V-1004"
+    }
+  },
+  "request_id": "d907b572-0af9-4034-a127-1db6952cb116"
+}
+```
+
+The full endpoint reference, seed data and error-code table are in [services/erp-sim/README.md](services/erp-sim/README.md).
+
+## Testing
+
+The ERP Simulator test suite runs completely offline. No API keys, LLM calls or paid services are required.
+
+```bash
+cd services/erp-sim
+npm run lint          # ESLint 10 (flat config)
+npm test              # Vitest + Supertest
+npm run test:coverage # V8 coverage report (text + HTML in coverage/)
+```
+
+**Latest verified results (Stage 1):**
+
+| Check | Result |
+|---|---|
+| ESLint | Passed, 0 errors / 0 warnings |
+| Test files | 8 passed (60 tests) |
+| Statements | 93.75% (330/352) |
+| Branches | 85.71% (180/210) |
+| Functions | 98.91% (91/92) |
+| Lines | 94.49% (309/327) |
+| npm audit | 0 vulnerabilities |
+
+Coverage includes config parsing, health checks, request IDs, authentication, vendors, purchase orders, bills (including idempotency and every business rule), notifications and admin reset.
+
+**Testing strategy for the full project:**
+
+- **Python unit tests:** money arithmetic, validators, policy matrix, duplicate rules, prompt-injection defense and agent tool loop with a fake LLM.
+- **Python integration tests:** API endpoints against a temporary SQLite database with stubbed ERP/n8n and the deterministic mock LLM.
+- **ERP Simulator:** Vitest + Supertest (implemented).
+- **Review Console:** Vitest + Testing Library, plus Playwright end-to-end tests against the running stack.
+- **Real end-to-end:** Docker Compose + n8n workflows + synthetic PDFs through the real intake webhook, asserting final states in the Agent API and ERP Simulator.
+- **CI:** GitHub Actions running every linter and test suite on push and pull request.
+
+## Screenshots
+
+Screenshots are not mocked or AI-generated; they will be captured from the running application in Stages 6-8:
+
+- n8n workflow canvas (intake and decision workflows).
+- Review Console dashboard with automation and exception metrics.
+- Invoice review screen showing extracted fields, validation evidence, agent rationale and PDF preview.
+- Approved invoice posted to the ERP Simulator.
+- End-to-end test run summary.
+
+## Roadmap
+
+| Stage | Scope | Status |
+|---|---|---|
+| **1** | Environment setup, repository foundation, ERP Simulator (Node.js), docs | **Completed** |
+| **2** | Synthetic PDF invoice dataset + Agent API foundation (FastAPI, config, logging, DB, PDF text extraction) | Pending |
+| **3** | Deterministic domain core: schemas, money, validators, duplicates, policy engine | Pending |
+| **4** | AI layer and AP Agent: mock + OpenAI-compatible providers, tool calling, guardrails | Pending |
+| **5** | Agent API endpoints, decisions, posting callbacks, metrics, audit trail | Pending |
+| **6** | n8n workflows + Docker Compose + real end-to-end tests | Pending |
+| **7** | React Review Console + Playwright tests + screenshots | Pending |
+| **8** | Hardening, complete docs, CI, demo script and recruiter presentation | Pending |
+
+Each stage is developed, tested and reviewed before the next one starts.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) — components, data flow, policy matrix, data model, ADR-style decisions.
+- [Security](docs/SECURITY.md) — secrets handling, authentication, prompt-injection defenses, data privacy.
+- [ERP Simulator API Reference](services/erp-sim/README.md) — endpoints, seed data, error codes, examples.
+
+Additional guides (`API.md`, `TESTING.md`, `DEMO_SCRIPT.md`) are added in later stages.
+
+## Security
+
+- **No secrets in code or workflows.** Everything is read from environment variables; `.env` is gitignored and only `.env.example` with placeholders is committed.
+- **Service authentication.** Ingestion, service-to-service calls and ERP access use separate shared tokens/API keys (timing-safe comparison in the ERP Simulator).
+- **Defense in depth.** The ERP Simulator independently rejects duplicate bills, inconsistent arithmetic, over-billed POs and invalid vendor/PO references even if upstream validation fails.
+- **Untrusted documents.** Invoice text is treated as data, never as instructions. The LLM cannot approve or post invoices; deterministic policy decides, and tool calls are limited to read-only allowlisted ERP lookups.
+- **Data privacy.** Only fictional vendors, invoices and contact details are used. `.example` domains and `DEMO-` identifiers make synthetic data explicit.
+- **Safe logging.** Structured logs contain request metadata only; API keys, authorization headers and request bodies are never logged.
+
+See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and production hardening roadmap.
+
+## Future Improvements
+
+- OCR fallback (e.g., Tesseract) for scanned or image-only invoices.
+- Real ERP connectors (QuickBooks Online, Xero, NetSuite) behind the same simulator API contract.
+- Real notification channels (Slack, Microsoft Teams, email) replacing the outbox sink.
+- SSO/OIDC authentication and role-based access for the review console (approver vs. viewer).
+- Persistent queue or outbox pattern for decision dispatch, plus dead-letter handling.
+- PostgreSQL with Alembic migrations and row-level locking for concurrent posting.
+- Multi-currency support with FX normalization and per-currency approval limits.
+- Evaluation harness for extraction accuracy across LLM providers and prompt versions.
+- Observability with OpenTelemetry traces and Prometheus metrics.
+
+## Disclaimer
+
+All company names, vendor records, tax identifiers, invoice numbers, addresses, emails and phone numbers in this repository are fictional and generated for demonstration purposes. No real client or customer data is used. The project is a portfolio reference implementation, not a production accounting system.
+
+## License
+
+Released under the [MIT License](LICENSE).
