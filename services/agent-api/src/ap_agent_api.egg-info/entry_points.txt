@@ -1,2 +1,0 @@
-[console_scripts]
-ap-agent-api = ap_agent_api.__main__:main

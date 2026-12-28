@@ -20,6 +20,10 @@ venv/
 .mypy_cache/
 .coverage
 htmlcov/
+*.egg-info/
+*.egg
+build/
+dist/
 
 # Runtime data (SQLite DB, uploaded PDFs, logs)
 data/
