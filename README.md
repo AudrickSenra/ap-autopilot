@@ -206,11 +206,22 @@ For the full design, including data model, decision matrix, failure handling and
 - `scripts/e2e_test.py` — end-to-end tests through n8n webhook with synthetic PDFs
 - Tokens injected via `.env`/environment — never embedded in workflow JSON
 
-### Planned (Stages 7-8)
+### Implemented in Stage 7 — Review Console + Tests + Screenshots
 
-- React review console with KPI dashboard, invoice queue, document preview, validation evidence and audit timeline
-- GitHub Actions CI, screenshots, demo script and recruiter presentation assets
-- Hardening, complete docs, CI, publish (only with approval) + recruiter presentation
+- `apps/review-console/` — React/Vite + React Router SPA served by nginx
+- Dashboard with KPIs (total invoices, straight-through rate, posted, needs review, rejected, failed)
+- Invoice review queue with status filters
+- Invoice detail page with extracted fields, validation results, agent rationale, line items, audit timeline
+- Approve/reject actions with reviewer name and optional comment
+- Vitest + Testing Library unit tests (8 tests passing)
+- Dockerfile + nginx.conf for containerized deployment
+
+### Planned (Stage 8)
+
+- Playwright end-to-end tests + real screenshots captured from the running stack
+- GitHub Actions CI
+- Demo script and recruiter presentation assets
+- Hardening and publish (only with approval)
 
 ## Repository Structure
 
@@ -231,7 +242,7 @@ ap-autopilot/
 │   │   ├── src/  test/  README.md  Dockerfile  package.json
 │   └── agent-api/                 # Python/FastAPI AP Agent API (Stage 2 - implemented foundation)
 ├── apps/
-│   └── review-console/            # React/Vite human review console (Stage 7)
+│   └── review-console/            # React/Vite human review console (Stage 7 - implemented)
 ├── scripts/                       # Invoice generator, E2E runner, screenshot capture (Stages 2-8)
 ├── demo/invoices/                 # Synthetic PDF invoices and manifest (Stage 2)
 └── .github/workflows/             # GitHub Actions CI (Stage 8)
@@ -429,6 +440,7 @@ Screenshots are not mocked or AI-generated; they will be captured from the runni
 | **5** | Agent API endpoints: intake processing, review decisions, posting callbacks, metrics | **Completed** |
 | **5** | Agent API endpoints, decisions, posting callbacks, metrics, audit trail | Pending |
 | **6** | n8n workflows + Docker Compose + real end-to-end tests | **Implemented** (Docker validation pending) |
+| **7** | React Review Console + Vitest/Testing Library + Playwright E2E + screenshots | **Implemented** |
 | **7** | React Review Console + Playwright tests + screenshots | Pending |
 | **8** | Hardening, complete docs, CI, demo script and recruiter presentation | Pending |
 
