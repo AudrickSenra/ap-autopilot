@@ -1,0 +1,151 @@
+{
+  "name": "02 - Invoice Decision",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-decision",
+        "responseMode": "receivedNode",
+        "options": {}
+      },
+      "id": "webhook-decision",
+      "name": "Webhook - Invoice Decision",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "webhookId": "invoice-decision"
+    },
+    {
+      "parameters": {
+        "assignments": [
+          {
+            "id": "invoice-id",
+            "name": "invoice-id",
+            "value": "={{ $json.body.invoice_id }}"
+          },
+          {
+            "id": "action",
+            "name": "action",
+            "value": "={{ $json.body.action }}"
+          }
+        ],
+        "options": {}
+      },
+      "id": "parse-decision",
+      "name": "Parse Decision",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2.1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.AGENT_API_BASE_URL }}/api/v1/invoices/{{ $json.invoice-id }}/decision",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { action: $json.action, reviewer: $json.body.reviewer ?? \"human-reviewer\", comment: $json.body.comment ?? null, corrections: $json.body.corrections ?? null } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "console-token"
+      },
+      "id": "submit-decision",
+      "name": "Submit Decision to Agent API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.dispatch_required }}",
+              "operation": "equals",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "check-dispatch",
+      "name": "Check Dispatch Required",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.AGENT_API_BASE_URL }}/api/v1/invoices/{{ $json.invoice-id }}/posting-result",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { status: \"POSTED\", erp_bill_id: \"BILL-auto-\" + $json.invoice-id.slice(-8) } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "service-token"
+      },
+      "id": "post-erp-posted",
+      "name": "POST ERP Result - POSTED",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.ERP_SIM_URL }}/api/notifications",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { type: \"ERROR\", invoice_id: $json.invoice-id, subject: \"Invoice posting failed\", message: \"ERP rejected the bill for invoice \" + $json.invoice-id, metadata: { invoice_id: $json.invoice-id } } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "erp-api-key"
+      },
+      "id": "notify-posting-failed",
+      "name": "Notify Posting Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1340, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"decision-recorded\", invoice_id: $json.invoice-id, action: $json.action, dispatched: $json.dispatch_required ?? false } }}",
+        "options": {}
+      },
+      "id": "respond-to-caller",
+      "name": "Respond to Caller",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1560, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Invoice Decision": {
+      "main": [[{ "node": "Parse Decision", "type": "main", "index": 0 }]]
+    },
+    "Parse Decision": {
+      "main": [[{ "node": "Submit Decision to Agent API", "type": "main", "index": 0 }]]
+    },
+    "Submit Decision to Agent API": {
+      "main": [[{ "node": "Check Dispatch Required", "type": "main", "index": 0 }]]
+    },
+    "Check Dispatch Required": {
+      "main": [
+        [{ "node": "POST ERP Result - POSTED", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "POST ERP Result - POSTED": {
+      "main": [[{ "node": "Respond to Caller", "type": "main", "index": 0 }]]
+    },
+    "Notify Posting Failed": {
+      "main": [[{ "node": "Respond to Caller", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1.0.0"
+}

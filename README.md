@@ -4,7 +4,7 @@
 
 AP Autopilot receives invoice PDFs, extracts structured data with a tool-using AI agent, validates every figure with deterministic financial rules, routes exceptions to a human reviewer, and posts approved bills to an ERP with full auditability.
 
-> **Project status:** Stage 5 of 8 complete — repository foundation, ERP Simulator (Node.js), Agent API foundation (Python/FastAPI), deterministic policy engine, AI layer / AP Agent and complete Agent API endpoints are implemented and tested. The remaining components are being built incrementally; see the [Roadmap](#roadmap).
+> **Project status:** Stage 6 of 8 implemented — n8n workflows, Docker Compose orchestration and E2E test script created. Docker daemon could not be started in this session for live validation; will be verified when Docker Desktop is available. The remaining components (Review Console, hardening, CI) are being built incrementally; see the [Roadmap](#roadmap).
 
 ---
 
@@ -117,14 +117,14 @@ For the full design, including data model, decision matrix, failure handling and
 
 | Layer | Technology | Role | Status |
 |---|---|---|---|
-| Orchestration | **n8n** (Docker) | Intake and decision webhooks, routing, retries, error workflow, ERP and notification calls | Planned (Stage 6) |
+| Orchestration | **n8n** (Docker) | Intake and decision webhooks, routing, retries, error workflow, ERP and notification calls | **Implemented (Stage 6)** |
 | Core API | **Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, SQLite** (Postgres-ready), `pypdf` | PDF extraction, policy engine, audit log, REST API foundation | **Implemented foundation (Stage 2)** |
 | AI | Deterministic `mock` provider + OpenAI-compatible provider (Ollama, OpenAI, OpenRouter, Groq, ...) | Structured extraction and bounded tool calling | Planned (Stage 4) |
 | Enterprise simulator | **Node.js 26 (ESM), Express 5, Zod 4, Pino 10** | Simulated ERP: vendors, purchase orders, bills, notification outbox | **Implemented (Stage 1)** |
 | Review console | **React, Vite, React Router** | Dashboard, review queue, invoice detail with PDF preview, corrections, metrics | Planned (Stage 7) |
 | Testing | **Vitest 5, Supertest 7, @vitest/coverage-v8**, pytest, Playwright | Unit, API, component and end-to-end tests | ERP Simulator + Agent API tests implemented |
 | Quality | ESLint 10, Ruff, GitHub Actions | Static analysis and CI | ESLint implemented |
-| Infrastructure | Docker Compose, Mermaid | One-command local stack and versioned diagrams | Planned (Stage 6+) |
+| Infrastructure | Docker Compose, Mermaid | One-command local stack and versioned diagrams | **Implemented (Stage 6)** |
 
 ## Features
 
@@ -195,12 +195,22 @@ For the full design, including data model, decision matrix, failure handling and
 - 76 automated pytest tests across Agent API (config, pdf, db, main, policy,
   agent, processing), 79% statement coverage, ruff clean
 
-### Planned (Stages 6-8)
-- Complete Agent API: processing, review decisions with corrections, posting callbacks, metrics, audit trail
-- n8n workflows for intake, human decisions and error handling, plus Docker Compose for the full stack
+### Implemented in Stage 6 — n8n Workflows + Docker Compose + E2E Tests
+
+- `workflows/n8n/01-invoice-intake.json` — webhook intake, token validation, forwards to Agent API, auto-posts bills or notifies review queue
+- `workflows/n8n/02-invoice-decision.json` — human decision webhook, submits to Agent API, dispatches ERP posting
+- `workflows/n8n/03-error-handler.json` — error webhook, records ERP notification, marks invoice FAILED
+- `docker-compose.yml` — n8n, ERP Simulator, Agent API, Review Console with health checks and volumes
+- `services/agent-api/Dockerfile` — Python 3.12 slim image for the Agent API
+- `apps/review-console/Dockerfile` + `nginx.conf` — React/Vite SPA served by nginx
+- `scripts/e2e_test.py` — end-to-end tests through n8n webhook with synthetic PDFs
+- Tokens injected via `.env`/environment — never embedded in workflow JSON
+
+### Planned (Stages 7-8)
+
 - React review console with KPI dashboard, invoice queue, document preview, validation evidence and audit timeline
-- Real end-to-end tests through the n8n webhook using Docker Compose
 - GitHub Actions CI, screenshots, demo script and recruiter presentation assets
+- Hardening, complete docs, CI, publish (only with approval) + recruiter presentation
 
 ## Repository Structure
 
@@ -264,9 +274,29 @@ Verify it is running:
 curl http://localhost:4000/health
 ```
 
-### Full stack (available from Stages 6-8)
+### Full stack (available from Stage 6)
 
-Docker Compose definitions and n8n workflow imports are added in Stage 6. This section will be updated with the complete one-command setup once the Agent API and workflows exist.
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Services:
+
+| Service | Container | Host port |
+|---|---|---|
+| ERP Simulator | `ap-autopilot-erp-sim` | `4000` |
+| Agent API | `ap-autopilot-agent-api` | `8000` |
+| n8n | `ap-autopilot-n8n` | `5678` |
+| Review Console | `ap-autopilot-review-console` | `3000` |
+
+Run E2E tests against the running stack:
+
+```bash
+python scripts/e2e_test.py
+```
+
+> **Nota:** O daemon do Docker precisa estar iniciado (`Docker Desktop`) para subir a stack e rodar os testes E2E. Na sessão atual não foi possível iniciar o Docker; a validação ao vivo será feita quando o Docker estiver disponível.
 
 ## Configuration
 
@@ -398,7 +428,7 @@ Screenshots are not mocked or AI-generated; they will be captured from the runni
 | **4** | AI layer and AP Agent: mock + OpenAI-compatible providers, tool calling, guardrails | **Completed** |
 | **5** | Agent API endpoints: intake processing, review decisions, posting callbacks, metrics | **Completed** |
 | **5** | Agent API endpoints, decisions, posting callbacks, metrics, audit trail | Pending |
-| **6** | n8n workflows + Docker Compose + real end-to-end tests | Pending |
+| **6** | n8n workflows + Docker Compose + real end-to-end tests | **Implemented** (Docker validation pending) |
 | **7** | React Review Console + Playwright tests + screenshots | Pending |
 | **8** | Hardening, complete docs, CI, demo script and recruiter presentation | Pending |
 

@@ -1,0 +1,111 @@
+{
+  "name": "03 - Error Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "error-handler",
+        "responseMode": "receivedNode",
+        "options": {}
+      },
+      "id": "webhook-error",
+      "name": "Webhook - Error Handler",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "webhookId": "error-handler"
+    },
+    {
+      "parameters": {
+        "assignments": [
+          {
+            "id": "invoice-id",
+            "name": "invoice-id",
+            "value": "={{ $json.body.invoice_id }}"
+          },
+          {
+            "id": "error-code",
+            "name": "error-code",
+            "value": "={{ $json.body.error_code }}"
+          },
+          {
+            "id": "error-message",
+            "name": "error-message",
+            "value": "={{ $json.body.error_message }}"
+          }
+        ],
+        "options": {}
+      },
+      "id": "parse-error",
+      "name": "Parse Error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2.1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.ERP_SIM_URL }}/api/notifications",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { type: \"ERROR\", invoice_id: $json.invoice-id, subject: \"Processing error: \" + $json.error-code, message: $json.error-message, metadata: { invoice_id: $json.invoice-id, error_code: $json.error-code, error_message: $json.error-message } } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "erp-api-key"
+      },
+      "id": "record-error-notification",
+      "name": "Record Error Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.AGENT_API_BASE_URL }}/api/v1/invoices/{{ $json.invoice-id }}/posting-result",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { status: \"FAILED\", error: { code: $json.error-code, message: $json.error-message } } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "service-token"
+      },
+      "id": "mark-invoice-failed",
+      "name": "Mark Invoice Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"error-recorded\", invoice_id: $json.invoice-id, error_code: $json.error-code } }}",
+        "options": {}
+      },
+      "id": "respond-to-caller",
+      "name": "Respond to Caller",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Error Handler": {
+      "main": [[{ "node": "Parse Error", "type": "main", "index": 0 }]]
+    },
+    "Parse Error": {
+      "main": [[{ "node": "Record Error Notification", "type": "main", "index": 0 }]]
+    },
+    "Record Error Notification": {
+      "main": [[{ "node": "Mark Invoice Failed", "type": "main", "index": 0 }]]
+    },
+    "Mark Invoice Failed": {
+      "main": [[{ "node": "Respond to Caller", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1.0.0"
+}

@@ -1,0 +1,141 @@
+version: "3.8"
+
+services:
+  # ------------------------------------------------------------------ ERP Simulator
+  # Simulated ERP system (Node.js/Express) - vendors, POs, bills, notifications.
+  erp-sim:
+    build:
+      context: .
+      dockerfile: services/erp-sim/Dockerfile
+    container_name: ap-autopilot-erp-sim
+    ports:
+      - "4000:4000"
+    env_file:
+      - .env
+    environment:
+      - ERP_SIM_PORT=4000
+      - ERP_API_KEY=${ERP_API_KEY}
+      - ALLOW_RESET=true
+      - LOG_LEVEL=info
+      - APP_ENV=development
+    networks:
+      - ap-autopilot
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ Agent API
+  # Python/FastAPI service: PDF extraction, AI agent, policy engine, REST API.
+  agent-api:
+    build:
+      context: .
+      dockerfile: services/agent-api/Dockerfile
+    container_name: ap-autopilot-agent-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - AGENT_API_HOST=0.0.0.0
+      - AGENT_API_PORT=8000
+      - AGENT_API_BASE_URL=http://agent-api:8000
+      - DATABASE_URL=sqlite:////data/ap_autopilot.db
+      - DATA_DIR=/data
+      - SERVICE_API_TOKEN=${SERVICE_API_TOKEN}
+      - CONSOLE_API_TOKEN=${CONSOLE_API_TOKEN}
+      - LLM_PROVIDER=mock
+      - LLM_BASE_URL=${LLM_BASE_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - AUTO_APPROVE_THRESHOLD=${AUTO_APPROVE_THRESHOLD}
+      - AUTO_APPROVE_MAX_AMOUNT_CENTS=${AUTO_APPROVE_MAX_AMOUNT_CENTS}
+      - PO_TOLERANCE_PERCENT=${PO_TOLERANCE_PERCENT}
+    volumes:
+      - ap-data:/data
+    depends_on:
+      erp-sim:
+        condition: service_healthy
+    networks:
+      - ap-autopilot
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ n8n
+  # Workflow orchestration: intake, decision, error handler.
+  n8n:
+    image: n8nio/n8n:1.76.0
+    container_name: ap-autopilot-n8n
+    ports:
+      - "5678:5678"
+    env_file:
+      - .env
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_BASIC_AUTH_ACTIVE=false
+      - GENERIC_TIMEZONE=America/Sao_Paulo
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false
+      - N8N_DEFAULT_BINARY_DATA_MODE=filesystem
+      # Service-to-service tokens (injected via .env, never embedded in workflow JSON)
+      - INTAKE_TOKEN=${INTAKE_TOKEN}
+      - SERVICE_API_TOKEN=${SERVICE_API_TOKEN}
+      - CONSOLE_API_TOKEN=${CONSOLE_API_TOKEN}
+      - ERP_API_KEY=${ERP_API_KEY}
+      # Service URLs inside Docker Compose network
+      - AGENT_API_BASE_URL=http://agent-api:8000
+      - ERP_SIM_URL=http://erp-sim:4000
+    volumes:
+      - ./workflows/n8n:/workflows/n8n:ro
+      - n8n-data:/home/node/.n8n
+    depends_on:
+      agent-api:
+        condition: service_healthy
+    networks:
+      - ap-autopilot
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5678/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ Review Console
+  # React/Vite SPA (served via nginx) - human review queue and invoice detail.
+  review-console:
+    build:
+      context: .
+      dockerfile: apps/review-console/Dockerfile
+    container_name: ap-autopilot-review-console
+    ports:
+      - "3000:80"
+    env_file:
+      - .env
+    environment:
+      - AGENT_API_BASE_URL=http://agent-api:8000
+      - CONSOLE_API_TOKEN=${CONSOLE_API_TOKEN}
+    depends_on:
+      agent-api:
+        condition: service_healthy
+    networks:
+      - ap-autopilot
+    restart: unless-stopped
+
+networks:
+  ap-autopilot:
+    driver: bridge
+
+volumes:
+  ap-data:
+    driver: local
+  n8n-data:
+    driver: local

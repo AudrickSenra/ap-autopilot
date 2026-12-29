@@ -1,0 +1,50 @@
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Secrets & local environment
+.env
+.env.*
+
+# Node.js
+node_modules/
+npm-debug.log*
+coverage/
+dist/
+.vite/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+*.egg
+build/
+dist/
+
+# Runtime data
+data/
+logs/
+*.log
+
+# Test / browser artifacts
+playwright-report/
+test-results/
+blob-report/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Demo synthetic data (committed, but not needed in container builds except via COPY)
+demo/invoices/

@@ -1,0 +1,222 @@
+{
+  "name": "01 - Invoice Intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-intake",
+        "responseMode": "receivedNode",
+        "options": {}
+      },
+      "id": "webhook-intake",
+      "name": "Webhook - Invoice Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "webhookId": "invoice-intake"
+    },
+    {
+      "parameters": {
+        "assignments": [
+          {
+            "id": "verify-token",
+            "name": "verify-token",
+            "value": "={{ $json.headers[\"x-intake-token\"] === $env.INTAKE_TOKEN }}"
+          },
+          {
+            "id": "idempotency-key",
+            "name": "idempotency-key",
+            "value": "={{ $json.headers[\"x-idempotency-key\"] }}"
+          }
+        ],
+        "options": {}
+      },
+      "id": "validate-auth",
+      "name": "Validate Auth",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2.1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.verify-token }}",
+              "operation": "equals",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "check-token",
+      "name": "Check Intake Token",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.AGENT_API_BASE_URL }}/api/v1/invoices/process",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { idempotency_key: $json.idempotency-key } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "service-token"
+      },
+      "id": "post-to-agent-api",
+      "name": "POST to Agent API /process",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.AGENT_API_BASE_URL }}/api/v1/invoices/{{ $json.data.id }}/posting-package",
+        "sendBody": false,
+        "responseFormat": "json",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "service-token"
+      },
+      "id": "get-posting-package",
+      "name": "Get Posting Package",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.data.status }}",
+              "operation": "equals",
+              "value2": "AUTO_APPROVED"
+            }
+          ]
+        }
+      },
+      "id": "check-auto-approve",
+      "name": "Check Auto-Approve",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "assignments": [
+          {
+            "id": "bill-id",
+            "name": "bill-id",
+            "value": "={{ $json.data.erp_bill_id }}"
+          },
+          {
+            "id": "status",
+            "name": "status",
+            "value": "={{ $json.data.status }}"
+          }
+        ],
+        "options": {}
+      },
+      "id": "report-posted",
+      "name": "Report Posted",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2.1,
+      "position": [1340, 200]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.AGENT_API_BASE_URL }}/api/v1/invoices/{{ $json.data.id }}/posting-result",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { status: \"POSTED\", erp_bill_id: $json.bill_id } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "service-token"
+      },
+      "id": "callback-posted",
+      "name": "Callback POSTED",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1560, 200]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $env.ERP_SIM_URL }}/api/notifications",
+        "sendBody": true,
+        "jsonParameters": true,
+        "options": {},
+        "bodyContentJson": "={{ { type: \"WARNING\", invoice_id: $json.data.id, subject: \"Invoice needs review: \" + $json.data.invoice_number, message: \"Invoice requires human review. Reasons: \" + ($json.data.review_reasons ?? []).join(\", \"), metadata: { invoice_id: $json.data.id, reason_codes: ($json.data.review_reasons ?? []).map(r => r.code) } } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": "erp-api-key"
+      },
+      "id": "notify-review",
+      "name": "Notify Review Queue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1340, 500]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"received\", idempotency_key: $json.idempotency-key, invoice_id: $json.data?.id, invoice_status: $json.data?.status } }}",
+        "options": {}
+      },
+      "id": "respond-to-caller",
+      "name": "Respond to Caller",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1780, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Invoice Intake": {
+      "main": [[{ "node": "Validate Auth", "type": "main", "index": 0 }]]
+    },
+    "Validate Auth": {
+      "main": [[{ "node": "Check Intake Token", "type": "main", "index": 0 }]]
+    },
+    "Check Intake Token": {
+      "main": [
+        [{ "node": "POST to Agent API /process", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "POST to Agent API /process": {
+      "main": [
+        [{ "node": "Check Auto-Approve", "type": "main", "index": 0 }]
+      ]
+    },
+    "Check Auto-Approve": {
+      "main": [
+        [{ "node": "Get Posting Package", "type": "main", "index": 0 }],
+        [{ "node": "Notify Review Queue", "type": "main", "index": 0 }]
+      ]
+    },
+    "Get Posting Package": {
+      "main": [[{ "node": "Report Posted", "type": "main", "index": 0 }]]
+    },
+    "Report Posted": {
+      "main": [[{ "node": "Callback POSTED", "type": "main", "index": 0 }]]
+    },
+    "Callback POSTED": {
+      "main": [[{ "node": "Respond to Caller", "type": "main", "index": 0 }]]
+    },
+    "Notify Review Queue": {
+      "main": [[{ "node": "Respond to Caller", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1.0.0"
+}
