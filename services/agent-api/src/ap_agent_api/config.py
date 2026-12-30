@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     llm_model: str = "qwen3.5:4b"
     llm_api_key: SecretStr | None = None
 
+    erp_sim_url: str = "http://erp-sim:4000"
+    erp_sim_api_key: str = "dev-only-erp-api-key-change-me"
+
     auto_approve_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
     auto_approve_max_amount_cents: int = Field(default=500_000, ge=0)
     po_tolerance_percent: float = Field(default=2.0, ge=0.0, le=100.0)

@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from ap_agent_api.agent import InvoiceAssessment
+from ap_agent_api.agent import InvoiceAssessment, PurchaseOrderMatch, VendorMatch
 from ap_agent_api.config import Settings
 from ap_agent_api.main import create_app
 from ap_agent_api.models import InvoiceStatus
@@ -70,6 +70,20 @@ def _mock_agent_for_auto_approve(app: TestClient) -> None:
         discrepancies=[],
         rationale="Clean invoice.",
         recommended_action="AUTO_APPROVE",
+        vendor_match=VendorMatch(
+            vendor_id="V-1001",
+            vendor_name="Northwind Office Supplies LLC",
+            vendor_tax_id="DEMO-TX-1001",
+            match_confidence=1.0,
+        ),
+        po_match=PurchaseOrderMatch(
+            po_number="PO-2026-1001",
+            po_authorized_total_cents=264000,
+            po_currency="USD",
+            po_remaining_cents=264000,
+            po_vendor_id="V-1001",
+            match_confidence=1.0,
+        ),
     )
 
     mock_result = MagicMock()

@@ -4,12 +4,17 @@
  * that require it.
  */
 
-const BASE = '/api';
+const BASE = '/api/v1';
 
 let consoleToken = null;
 
 export function setConsoleToken(token) {
   consoleToken = token;
+}
+
+// Default console token for local demo environment
+if (!consoleToken) {
+  consoleToken = 'dev-only-console-token-change-me';
 }
 
 async function request(path, options = {}) {

@@ -152,6 +152,25 @@ def test_unknown_po_needs_review() -> None:
     assert_needs_review(result, "PO_NOT_FOUND")
 
 
+def test_po_vendor_mismatch_needs_review() -> None:
+    """PO exists but belongs to a different vendor than the invoice."""
+    result = evaluate_policy(
+        **base_kwargs(
+            po_number="PO-2026-1003",
+            po_found=True,
+            po_open=True,
+            po_currency="USD",
+            po_remaining_cents=388800,
+            po_authorized_total_cents=388800,
+            po_vendor_id="V-1003",  # PO belongs to Blue Harbor, not Acme (V-1002)
+            vendor_id="V-1002",  # Invoice is for Acme Cloud Services
+            vendor_found=True,
+            vendor_active=True,
+        )
+    )
+    assert_needs_review(result, "PO_VENDOR_MISMATCH")
+
+
 def test_missing_po_needs_review() -> None:
     result = evaluate_policy(**base_kwargs(po_number=None))
     assert_needs_review(result, "PO_MISSING")

@@ -148,6 +148,7 @@ def process_invoice(
 
     invoice.file_sha256 = doc.sha256
     invoice.size_bytes = doc.size_bytes
+    print(f"DEBUG: PDF text extracted: {repr(doc.text[:200])}...")
     session.add(invoice)
     _audit(
         session,
@@ -190,6 +191,10 @@ def process_invoice(
         }
 
     assessment: InvoiceAssessment = agent_result.assessment
+
+    # If po_number equals invoice_number, it means no PO was found
+    if assessment.po_number and assessment.po_number == assessment.invoice_number:
+        assessment.po_number = None
 
     # Populate invoice with extraction results
     invoice.vendor_name_raw = assessment.vendor_name_raw
@@ -236,29 +241,30 @@ def process_invoice(
                 vendor_id=invoice.vendor_id,
                 invoice_number=invoice.invoice_number,
             )
+            print(f"DEBUG_ERP: find_bill({invoice.vendor_id}, {invoice.invoice_number}) = {existing_bills}")
             if existing_bills:
                 duplicate_invoice = True
                 duplicate_existing_bill_id = existing_bills[0].get("id")
-        except Exception:
+        except Exception as exc:
             # Continue without duplicate info; policy will still evaluate
+            print(f"DEBUG_ERP: find_bill error: {exc}")
             pass
 
     # 5. Run deterministic policy engine
-    # Build vendor/PO lookup results from agent matches + ERP data
-    vendor_found = bool(invoice.vendor_id)
-    vendor_active = True  # The agent only matches active vendors via ERP tool
-    po_found = bool(invoice.po_number)
-    po_open = True
-    po_currency = invoice.currency
-    po_remaining_cents: int | None = None
-    po_authorized_total_cents: int | None = None
-
-    # Use agent's PO match for remaining balance if available
+    # Build vendor/PO lookup results from agent matches + ERP data.
+    # The agent's vendor_match/po_match are populated only when the read-only
+    # ERP tools successfully resolve the vendor/PO; otherwise they remain empty
+    # and the policy must flag VENDOR_NOT_FOUND / PO_NOT_FOUND.
+    vendor_match = assessment.vendor_match
     po_match = assessment.po_match
-    if po_match.po_authorized_total_cents is not None:
-        po_authorized_total_cents = po_match.po_authorized_total_cents
-    if po_match.po_remaining_cents is not None:
-        po_remaining_cents = po_match.po_remaining_cents
+    vendor_found = vendor_match.vendor_id is not None and vendor_match.match_confidence > 0
+    vendor_active = vendor_found  # Matched via ERP tool ⇒ vendor is active
+    po_found = po_match.po_number is not None and po_match.match_confidence > 0
+    po_open = po_found  # Matched via ERP tool ⇒ PO is open for billing
+    po_currency = po_match.po_currency or invoice.currency
+    po_remaining_cents = po_match.po_remaining_cents
+    po_authorized_total_cents = po_match.po_authorized_total_cents
+    po_vendor_id = po_match.po_vendor_id
 
     policy_result: PolicyResult = evaluate_policy(
         extraction_confidence=assessment.extraction_confidence,
@@ -297,6 +303,7 @@ def process_invoice(
         auto_approve_threshold=settings.auto_approve_threshold,
         auto_approve_max_amount_cents=settings.auto_approve_max_amount_cents,
         po_tolerance_percent=settings.po_tolerance_percent,
+        po_vendor_id=po_vendor_id,
     )
 
     invoice.validation_results = [

@@ -159,8 +159,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ERP client and AP Agent (created once per app instance, stored in state
     # so tests can replace them with mocks)
     erp_client = ERPClient(
-        base_url=settings.agent_api_base_url.replace(":8000", ":4000"),
-        api_key=settings.service_api_token.get_secret_value(),
+        base_url=settings.erp_sim_url,
+        api_key=settings.erp_sim_api_key,
     )
     agent = _build_agent(settings)
     agent.erp_client = erp_client  # type: ignore[assignment]

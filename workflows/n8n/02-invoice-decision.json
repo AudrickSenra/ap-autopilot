@@ -5,15 +5,19 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "invoice-decision",
-        "responseMode": "receivedNode",
+        "responseMode": "lastNode",
         "options": {}
       },
       "id": "webhook-decision",
       "name": "Webhook - Invoice Decision",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1.1,
-      "position": [240, 300],
-      "webhookId": "invoice-decision"
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "invoice-decision",
+      "description": ""
     },
     {
       "parameters": {
@@ -35,7 +39,11 @@
       "name": "Parse Decision",
       "type": "n8n-nodes-base.set",
       "typeVersion": 2.1,
-      "position": [460, 300]
+      "position": [
+        460,
+        300
+      ],
+      "description": ""
     },
     {
       "parameters": {
@@ -53,7 +61,11 @@
       "name": "Submit Decision to Agent API",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
-      "position": [680, 300]
+      "position": [
+        680,
+        300
+      ],
+      "description": ""
     },
     {
       "parameters": {
@@ -71,7 +83,11 @@
       "name": "Check Dispatch Required",
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
-      "position": [900, 300]
+      "position": [
+        900,
+        300
+      ],
+      "description": ""
     },
     {
       "parameters": {
@@ -89,7 +105,11 @@
       "name": "POST ERP Result - POSTED",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
-      "position": [1120, 300]
+      "position": [
+        1120,
+        300
+      ],
+      "description": ""
     },
     {
       "parameters": {
@@ -107,7 +127,11 @@
       "name": "Notify Posting Failed",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
-      "position": [1340, 400]
+      "position": [
+        1340,
+        400
+      ],
+      "description": ""
     },
     {
       "parameters": {
@@ -119,30 +143,80 @@
       "name": "Respond to Caller",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
-      "position": [1560, 300]
+      "position": [
+        1560,
+        300
+      ],
+      "description": ""
     }
   ],
   "connections": {
     "Webhook - Invoice Decision": {
-      "main": [[{ "node": "Parse Decision", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Parse Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Parse Decision": {
-      "main": [[{ "node": "Submit Decision to Agent API", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Submit Decision to Agent API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Submit Decision to Agent API": {
-      "main": [[{ "node": "Check Dispatch Required", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Check Dispatch Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Check Dispatch Required": {
       "main": [
-        [{ "node": "POST ERP Result - POSTED", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "POST ERP Result - POSTED",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
       ]
     },
     "POST ERP Result - POSTED": {
-      "main": [[{ "node": "Respond to Caller", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Notify Posting Failed": {
-      "main": [[{ "node": "Respond to Caller", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,

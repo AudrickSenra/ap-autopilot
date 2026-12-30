@@ -150,6 +150,7 @@ def evaluate_policy(
     duplicate_invoice: bool = False,
     duplicate_existing_bill_id: str | None = None,
     prompt_injection_suspected: bool = False,
+    po_vendor_id: str | None = None,
     # --- pipeline health ---
     text_extractable: bool = True,
     llm_available: bool = True,
@@ -282,6 +283,15 @@ def evaluate_policy(
                     "CURRENCY_MISMATCH",
                     f"Invoice currency {currency} does not match PO currency {po_currency}.",
                     field="currency",
+                )
+            )
+        if po_vendor_id and vendor_id and po_vendor_id != vendor_id:
+            reasons.append(
+                ReviewReason(
+                    "PO_VENDOR_MISMATCH",
+                    f"Purchase order {po_number} belongs to vendor {po_vendor_id}, "
+                    f"not vendor {vendor_id}.",
+                    field="po_number",
                 )
             )
 

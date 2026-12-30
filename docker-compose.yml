@@ -1,12 +1,10 @@
-version: "3.8"
-
 services:
   # ------------------------------------------------------------------ ERP Simulator
   # Simulated ERP system (Node.js/Express) - vendors, POs, bills, notifications.
   erp-sim:
     build:
-      context: .
-      dockerfile: services/erp-sim/Dockerfile
+      context: services/erp-sim
+      dockerfile: Dockerfile
     container_name: ap-autopilot-erp-sim
     ports:
       - "4000:4000"
@@ -32,8 +30,8 @@ services:
   # Python/FastAPI service: PDF extraction, AI agent, policy engine, REST API.
   agent-api:
     build:
-      context: .
-      dockerfile: services/agent-api/Dockerfile
+      context: services/agent-api
+      dockerfile: Dockerfile
     container_name: ap-autopilot-agent-api
     ports:
       - "8000:8000"
@@ -43,6 +41,7 @@ services:
       - AGENT_API_HOST=0.0.0.0
       - AGENT_API_PORT=8000
       - AGENT_API_BASE_URL=http://agent-api:8000
+      - ERP_SIM_URL=http://erp-sim:4000
       - DATABASE_URL=sqlite:////data/ap_autopilot.db
       - DATA_DIR=/data
       - SERVICE_API_TOKEN=${SERVICE_API_TOKEN}
@@ -113,8 +112,8 @@ services:
   # React/Vite SPA (served via nginx) - human review queue and invoice detail.
   review-console:
     build:
-      context: .
-      dockerfile: apps/review-console/Dockerfile
+      context: apps/review-console
+      dockerfile: Dockerfile
     container_name: ap-autopilot-review-console
     ports:
       - "3000:80"

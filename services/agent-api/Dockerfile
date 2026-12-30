@@ -11,12 +11,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy dependency definition first for better layer caching
 COPY pyproject.toml ./
 
+# Copy application source (needed for editable install with setuptools where=["src"])
+COPY src/ ./src/
+
 # Install Python dependencies (including dev for health checks)
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -e ".[dev]"
-
-# Copy application source
-COPY src/ ./src/
 
 # Create data directory (runtime DB + uploads live here, mounted volume in Compose)
 RUN mkdir -p /data

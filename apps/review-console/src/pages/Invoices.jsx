@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { InvoiceTable } from '../components/InvoiceTable';
 
-export function Invoices() {
+export default function Invoices() {
   const [invoices, setInvoices] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);

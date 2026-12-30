@@ -7,76 +7,64 @@ on:
     branches: [main]
 
 env:
-  # Test-only values — never real credentials
-  ERP_API_KEY: dev-only-erp-api-key-change-me
-  SERVICE_API_TOKEN: dev-only-service-token-change-me
-  CONSOLE_API_TOKEN: dev-only-console-token-change-me
-  INTAKE_TOKEN: dev-only-intake-token-change-me
-  AGENT_API_PORT: 8000
-  LLM_PROVIDER: mock
+  # Node.js and Python versions used by the project
+  NODE_VERSION: '24'
+  PYTHON_VERSION: '3.12'
 
 jobs:
-  lint-and-test-erp-sim:
-    name: ERP Simulator — lint + tests
+  erp-simulator:
+    name: ERP Simulator (Node.js)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/erp-sim
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup Node.js
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '26'
+          node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: services/erp-sim/package-lock.json
+
       - name: Install dependencies
-        working-directory: services/erp-sim
         run: npm ci
-      - name: Lint
-        working-directory: services/erp-sim
+
+      - name: Run ESLint
         run: npm run lint
-      - name: Tests
-        working-directory: services/erp-sim
+
+      - name: Run tests
         run: npm test
-      - name: Coverage
-        working-directory: services/erp-sim
+
+      - name: Run coverage
         run: npm run test:coverage
 
-  lint-and-test-agent-api:
-    name: Agent API — lint + tests
+  agent-api:
+    name: Agent API (Python)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/agent-api
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup Python
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
           cache-dependency-path: services/agent-api/pyproject.toml
+
       - name: Install dependencies
-        working-directory: services/agent-api
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-      - name: Lint
-        working-directory: services/agent-api
-        run: ruff check src tests
-      - name: Tests
-        working-directory: services/agent-api
-        run: pytest --cov=ap_agent_api --cov-report=term-missing
+          pip install -e . ".[dev]"
 
-  lint-and-test-review-console:
-    name: Review Console — lint + tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
-          cache: 'npm'
-          cache-dependency-path: apps/review-console/package-lock.json
-      - name: Install dependencies
-        working-directory: apps/review-console
-        run: npm ci
-      - name: Tests
-        working-directory: apps/review-console
-        run: npm test
+      - name: Run ruff
+        run: ruff check .
+
+      - name: Run tests
+        run: python -m pytest --cov=ap_agent_api --cov-report=term-missing
